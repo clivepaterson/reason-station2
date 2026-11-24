@@ -170,7 +170,7 @@ class StaticResourceConfigTest {
             when(tracks.findWithRatingById(42L)).thenReturn(Optional.of(new TrackWithRating(
                     42L, 7L, "Artist", "Track", "Electronic", "track.reason", 1024L,
                     "s3://tracks/track", Instant.parse("2026-11-03T10:15:30Z"), 8.5, 12,
-                    null, "13.2.1", null, null, null)));
+                    null, "13.2.1", null, null, null, null)));
             PatchRepository patches = mock(PatchRepository.class);
             Patch patch = new Patch(7L, "Artist", "Patch", "Bass",
                     "bass.thor", ".thor", 1024L, "s3://tracks/patch");

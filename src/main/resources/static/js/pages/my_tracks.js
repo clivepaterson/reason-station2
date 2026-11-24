@@ -21,6 +21,8 @@ window.initializeMyTracks = function() {
     var trackTextPattern = /^[A-Za-z0-9()\[\]_.'+\- ]+$/;
     var artistAliasAndPatchNamePattern = /^[A-Za-z0-9()\[\]_.'+\- ]+$/;
     var descriptionInvalidCharacters = /[^A-Za-z0-9()\[\]_.'+\- \r\n]/g;
+    var vstsUsedInvalidCharacters = /[^A-Za-z0-9()\[\]_.'+,\- \r\n]/g;
+    var vstsUsedPattern = /^[A-Za-z0-9()\[\]_.'+,\- \r\n]+$/;
     var editingTrack = null;
     var editingPatch = null;
     var savingEdit = false;
@@ -33,6 +35,7 @@ window.initializeMyTracks = function() {
         editingTrack = null;
         editingPatch = null;
         uploadForm[0].reset();
+        $('#vsts-used-count').text('0 / 1024');
         uploadSubmitButton.prop('disabled', false);
         $('#upload-status').removeClass('error success').text('');
         uploadForm.attr('hidden', true);
@@ -297,6 +300,7 @@ window.initializeMyTracks = function() {
         $('#track-name').val(editingTrack.trackName);
         $('#music-style').val(editingTrack.musicStyle);
         $('#audio-link').val(editingTrack.audioLink || '');
+        $('#vsts-used').val(editingTrack.vstsUsed || '').trigger('input');
         $('#track-file').prop('required', false).prop('multiple', false);
         $('#track-form-title').text('Edit track');
         uploadSubmitButton.text('Save changes');
@@ -332,19 +336,20 @@ window.initializeMyTracks = function() {
 
     $('.cancel-upload-dialog').off('click.siteTracks').on('click.siteTracks', closeUploadForm);
 
-    $('#patch-description').off('input.siteTracks').on('input.siteTracks', function() {
+    $('#patch-description, #vsts-used').off('input.siteTracks').on('input.siteTracks', function() {
         var input = this;
         var value = input.value;
         var selectionStart = input.selectionStart;
-        var sanitizedValue = value.replace(descriptionInvalidCharacters, '');
+        var invalidCharacters = input.id === 'vsts-used' ? vstsUsedInvalidCharacters : descriptionInvalidCharacters;
+        var sanitizedValue = value.replace(invalidCharacters, '');
 
         if (sanitizedValue !== value) {
             var sanitizedSelectionStart = value.substring(0, selectionStart)
-                .replace(descriptionInvalidCharacters, '').length;
+                .replace(invalidCharacters, '').length;
             input.value = sanitizedValue;
             input.setSelectionRange(sanitizedSelectionStart, sanitizedSelectionStart);
         }
-        $('#patch-description-count').text(input.value.length + ' / 200');
+        $('#' + input.id + '-count').text(input.value.length + ' / ' + input.maxLength);
     });
 
     function deleteCard(button, kind, list, resource) {
@@ -429,12 +434,13 @@ window.initializeMyTracks = function() {
         }
     }
 
-    function uploadFile(file, artistAlias, trackName, musicStyle, audioLink, image, audio) {
+    function uploadFile(file, artistAlias, trackName, musicStyle, audioLink, image, audio, vstsUsed) {
         var formData = new FormData();
         formData.append('artistAlias', artistAlias);
         formData.append('trackName', trackName);
         formData.append('musicStyle', musicStyle);
         formData.append('audioLink', audioLink);
+        formData.append('vstsUsed', vstsUsed);
         formData.append('file', file);
         if (image) {
             formData.append('image', image);
@@ -635,6 +641,7 @@ window.initializeMyTracks = function() {
         var trackName = $('#track-name').val().trim();
         var musicStyle = $('#music-style').val();
         var audioLink = $('#audio-link').val().trim();
+        var vstsUsed = $('#vsts-used').val();
         var image = $('#track-image')[0].files[0];
         var audio = $('#track-audio')[0].files[0];
         var invalidFile = files.find(function(file) {
@@ -650,6 +657,12 @@ window.initializeMyTracks = function() {
                 .removeClass('success')
                 .addClass('error')
                 .text("Artist alias and track name are required, and may contain only letters, numbers, spaces, and ()[]_.'+-; choose a music style.");
+            return;
+        }
+
+        if (vstsUsed.length > 1024 || (vstsUsed && !vstsUsedPattern.test(vstsUsed))) {
+            $('#upload-status').removeClass('success').addClass('error')
+                .text("VSTs Used must be 1024 characters or fewer and may contain only letters, numbers, spaces, commas, line breaks, and ()[]_.'+-.");
             return;
         }
 
@@ -701,7 +714,7 @@ window.initializeMyTracks = function() {
         uploadForm.attr('hidden', true);
         uploadDialogBackdrop.attr('hidden', true);
         Promise.all(files.map(function(file) {
-            return uploadFile(file, artistAlias, trackName, musicStyle, audioLink, image, audio);
+            return uploadFile(file, artistAlias, trackName, musicStyle, audioLink, image, audio, vstsUsed);
         }))
             .then(function(results) {
                 var failures = results.filter(function(result) {

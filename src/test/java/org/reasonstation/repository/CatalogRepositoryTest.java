@@ -143,7 +143,7 @@ class CatalogRepositoryTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = "13.2.1")
-    void listsTracksWithOptionalProgramVersion(String programVersion) throws Exception {
+    void listsTracksWithOptionalProgramVersionAndAudio(String programVersion) throws Exception {
         ResultSet row = mock(ResultSet.class);
         when(row.getLong("trackid")).thenReturn(42L);
         when(row.getString("artist_alias")).thenReturn("Artist");
@@ -151,6 +151,10 @@ class CatalogRepositoryTest {
         when(row.getString("music_style")).thenReturn("Rock");
         when(row.getString("filename")).thenReturn("song.reason");
         when(row.getString("program_version")).thenReturn(programVersion);
+        String audioUri = programVersion == null ? null : "s3://tracks/audio/song.mp3";
+        when(row.getString("audio_uri")).thenReturn(audioUri);
+        String vstsUsed = programVersion == null ? null : "Serum";
+        when(row.getString("vsts_used")).thenReturn(vstsUsed);
         when(queries.queryForObject(
                 any(String.class), eq(Map.of("filter", "")), eq(Long.class)))
                 .thenReturn(1L);
@@ -168,6 +172,8 @@ class CatalogRepositoryTest {
         assertEquals(42L, result.items().getFirst().trackid());
         assertEquals("song.reason", result.items().getFirst().filename());
         assertEquals(programVersion, result.items().getFirst().programVersion());
+        assertEquals(audioUri, result.items().getFirst().audioUri());
+        assertEquals(vstsUsed, result.items().getFirst().vstsUsed());
     }
 
     @ParameterizedTest

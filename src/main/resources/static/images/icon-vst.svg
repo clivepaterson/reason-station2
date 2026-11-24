@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150" fill="#1b1b19">
+  <text x="6" y="87" font-family="Georgia, 'Times New Roman', serif" font-size="88"
+        font-weight="bold" textLength="228" lengthAdjust="spacingAndGlyphs">VST</text>
+  <path d="M63 107h65l-8 10h23l8-10h65l-31 39h-65l8-10h-23l-8 10H32z
+           M113 122l-4 5h31l4-5z" fill-rule="evenodd"/>
+</svg>

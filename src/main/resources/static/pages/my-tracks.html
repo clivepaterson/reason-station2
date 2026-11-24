@@ -102,6 +102,12 @@
                            title="Use a link starting with https://soundcloud.com/, https://on.soundcloud.com/, or https://audiomack.com/ with no whitespace or backslashes."
                            aria-describedby="audio-link-help">
                     <small id="audio-link-help" class="privacy-note">SoundCloud or Audiomack links only.</small>
+                    <label for="vsts-used">VSTs Used <span class="privacy-note">(optional)</span></label>
+                    <textarea id="vsts-used" name="vstsUsed" maxlength="1024"
+                              title="Use only letters, numbers, spaces, commas, Enter, and ()[]_.'+-"
+                              aria-describedby="vsts-used-help vsts-used-count"></textarea>
+                    <small id="vsts-used-help" class="privacy-note">Any useful information about VSTs used</small>
+                    <small id="vsts-used-count" class="character-count" aria-live="polite">0 / 1024</small>
                 </div>
                 <div class="track-form-column">
                     <label for="track-file">Reason file <span class="privacy-note edit-file-optional" hidden>(optional)</span></label>

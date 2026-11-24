@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Header context menu regression tests</title>
+    <link rel="stylesheet" href="../../../target/classes/static/css/styles.css">
+</head>
+<body class="site-page">
+<pre id="results">Running...</pre>
+<div id="fixture"></div>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="../../main/resources/static/js/context_menu.js"></script>
+<script>
+    (async function() {
+        var assertions = 0;
+        function assert(condition, message) {
+            if (!condition) { throw new Error(message); }
+            assertions++;
+        }
+        var nativeFetch = window.fetch;
+        try {
+            var index = await nativeFetch('../../main/resources/static/index.html').then(function(response) {
+                return response.text();
+            });
+            var shell = new DOMParser().parseFromString(index, 'text/html');
+            document.getElementById('fixture').appendChild(shell.getElementById('site-header'));
+            document.getElementById('fixture').insertAdjacentHTML('beforeend', '<main id="site-content"></main>');
+            window.fetch = function(url) {
+                return nativeFetch('../../main/resources/static' + url);
+            };
+            window.updateSearchButtonState = function() {};
+            window.initializeSearchPage = function() {};
+            window.initializeTutorialsPage = function() {};
+            window.initializeCatalogPages = function() {};
+            window.fetchCurrentUser = function() { return Promise.resolve({ok: false}); };
+            await new Promise(function(resolve, reject) {
+                var script = document.createElement('script');
+                script.src = '../../main/resources/static/js/main.js';
+                script.onload = resolve;
+                script.onerror = reject;
+                document.body.appendChild(script);
+            });
+            for (var attempt = 0; attempt < 100
+                    && !document.getElementById('tutorials-link').hasAttribute('aria-haspopup'); attempt++) {
+                await new Promise(function(resolve) { setTimeout(resolve, 20); });
+            }
+            var tutorials = document.getElementById('tutorials-link');
+            var links = document.getElementById('links-link');
+            function open(source, keyboard) {
+                var event = keyboard
+                    ? new KeyboardEvent('keydown', {key: 'F10', shiftKey: true, bubbles: true, cancelable: true})
+                    : new MouseEvent('contextmenu', {
+                        clientX: window.innerWidth - 2, clientY: window.innerHeight - 2,
+                        button: 2, bubbles: true, cancelable: true
+                    });
+                source.dispatchEvent(event);
+                assert(event.defaultPrevented, 'Replaces the native context menu');
+                var menu = document.getElementById('site-context-menu');
+                assert(menu && !menu.hidden, 'Shows the context menu');
+                assert(source.getAttribute('aria-expanded') === 'true', 'Announces the open menu');
+                assert(document.activeElement === menu.firstElementChild, 'Focuses the first item');
+                var bounds = menu.getBoundingClientRect();
+                assert(bounds.left >= 0 && bounds.right <= window.innerWidth
+                    && bounds.top >= 0 && bounds.bottom <= window.innerHeight, 'Menu fits the viewport');
+                return menu;
+            }
+            var menu = open(tutorials);
+            var cards = Array.from(document.querySelectorAll('#tutorials-page .tutorial-card'));
+            assert(cards.length === 10 && menu.children.length === cards.length, 'Lists all ten tutorials');
+            cards.forEach(function(card, i) {
+                assert(menu.children[i].href === card.href
+                    && menu.children[i].textContent === card.querySelector('strong').textContent,
+                    'Preserves each tutorial title and destination');
+            });
+            menu.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
+            assert(document.activeElement === menu.lastElementChild, 'End focuses the last item');
+            menu.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true, cancelable: true}));
+            assert(document.activeElement === menu.firstElementChild, 'Arrow keys wrap through items');
+            menu.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+            assert(menu.hidden && document.activeElement === tutorials, 'Escape closes and restores focus');
+            assert(tutorials.getAttribute('aria-expanded') === 'false', 'Announces the closed menu');
+            menu = open(tutorials, true);
+            var originalUrl = location.href;
+            menu.children[1].click();
+            assert(menu.hidden, 'Selecting a tutorial closes the menu');
+            assert(!document.getElementById('tutorial-detail-page').hidden
+                && new URL(location.href).searchParams.get('tutorial') === 'creating-a-kick-drum',
+                'Tutorial selection uses internal navigation');
+            history.replaceState({}, '', originalUrl);
+            menu = open(tutorials);
+            menu = open(links);
+            assert(document.querySelectorAll('[role="menu"]:not([hidden])').length === 1,
+                'Only one context menu can be open');
+            assert(tutorials.getAttribute('aria-expanded') === 'false', 'Switching menus clears the old state');
+            var resources = Array.from(document.querySelectorAll('#links-page .featured-link'));
+            assert(resources.length === 4 && menu.children.length === resources.length, 'Lists all resource links');
+            resources.forEach(function(resource, i) {
+                var item = menu.children[i];
+                assert(item.href === resource.href && item.target === resource.target && item.rel === resource.rel,
+                    'Preserves external URLs, new tabs and safe relationship attributes');
+                assert(item.textContent.trim().length > 0, 'Resource has a readable title');
+            });
+            assert(menu.firstElementChild.textContent === 'Reason Studios', 'Uses a short resource title');
+            document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+            assert(menu.hidden, 'Clicking outside dismisses the menu');
+            menu = open(links, true);
+            window.dispatchEvent(new Event('resize'));
+            assert(menu.hidden, 'Resizing dismisses the menu');
+            menu = open(tutorials);
+            menu.dispatchEvent(new Event('scroll'));
+            assert(!menu.hidden, 'Scrolling within the menu keeps it open');
+            window.dispatchEvent(new PopStateEvent('popstate'));
+            assert(menu.hidden, 'History navigation dismisses the menu');
+            tutorials.click();
+            assert(!document.getElementById('tutorials-page').hidden, 'Normal Tutorials click is unchanged');
+            links.click();
+            assert(!document.getElementById('links-page').hidden, 'Normal Links click is unchanged');
+            history.replaceState({}, '', originalUrl);
+            document.getElementById('results').textContent = 'PASS: ' + assertions + ' assertions';
+        } catch (error) {
+            document.getElementById('results').textContent = 'FAIL: ' + error.message;
+            throw error;
+        } finally {
+            window.fetch = nativeFetch;
+        }
+    })();
+</script>
+</body>
+</html>

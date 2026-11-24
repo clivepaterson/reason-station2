@@ -59,6 +59,7 @@ class OwnerEditingTest {
         track.setAudioUri("s3://bucket/old-audio");
         track.setAudioFilesize(123456L);
         track.setAudioLink("https://soundcloud.com/artist/song");
+        track.setVstsUsed("Serum");
         track.setDateUploaded(uploaded);
         patch = new Patch(7L, "Artist", "Patch", "Old description",
                 "old.thor", ".thor", 500L, "s3://bucket/old-file");
@@ -116,6 +117,7 @@ class OwnerEditingTest {
             verify(tracks).save(argThat(saved -> saved.getTrackUri().equals(track.getTrackUri())
                     && saved.getProgramVersion().equals(track.getProgramVersion())
                     && saved.getAudioFilesize().equals(123456L)
+                    && saved.getVstsUsed().equals("Serum")
                     && saved.getAudioLink().equals(track.getAudioLink())));
         } else {
             verify(patches).save(argThat(saved -> saved.getPatchUri().equals(patch.getPatchUri())
@@ -156,6 +158,35 @@ class OwnerEditingTest {
         verifyNoInteractions(storage);
         verify(tracks, never()).save(any());
         verify(patches, never()).save(any());
+    }
+
+    @Test
+    void updatesAndClearsVstInformation() throws Exception {
+        var mvc = standaloneSetup(trackController).build();
+        for (String vstsUsed : new String[]{
+                "New VST [2], Serum", "Serum\rFX", "Serum\nFX", "\r\nSerum\r\n\r\nFX\r\n",
+                "A".repeat(1023) + "\r\n", ""
+        }) {
+            mvc.perform(multipart(HttpMethod.PUT, "/api/tracks/42").principal(auth)
+                            .param("artistAlias", "Artist").param("trackName", "Track")
+                            .param("musicStyle", "Rock").param("vstsUsed", vstsUsed))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.vstsUsed").value(
+                            vstsUsed.isEmpty() ? null : vstsUsed.replace("\r\n", "\n")));
+        }
+        verifyNoInteractions(storage);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<script>", "Synth & FX"})
+    void rejectsInvalidVstInformationOnEdit(String vstsUsed) throws Exception {
+        standaloneSetup(trackController).build().perform(
+                        multipart(HttpMethod.PUT, "/api/tracks/42").principal(auth)
+                                .param("artistAlias", "Artist").param("trackName", "Track")
+                                .param("musicStyle", "Rock").param("vstsUsed", vstsUsed))
+                .andExpect(status().isBadRequest());
+        verify(tracks, never()).save(any());
+        verifyNoInteractions(storage);
     }
 
     @Test
@@ -301,7 +332,7 @@ class OwnerEditingTest {
     private org.springframework.http.ResponseEntity<?> edit(boolean isTrack, MultipartFile file,
                                                             MultipartFile image, MultipartFile audio) throws Exception {
         return isTrack
-                ? trackController.updateTrack(auth, 42L, "Artist", "New", "Rock", file, null, image, audio)
+                ? trackController.updateTrack(auth, 42L, "Artist", "New", "Rock", file, null, image, audio, null)
                 : patchController.updatePatch(auth, 42L, "Artist", "New", null, file, image);
     }
 

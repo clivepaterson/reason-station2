@@ -261,6 +261,7 @@ $(document).ready(async function() {
     }
 
     window.showPage = function(targetUrl, updateHistory) {
+        window.closeContextMenu(false);
         var url = targetUrl instanceof URL ? targetUrl : new URL(targetUrl, window.location.origin);
         var pageId = getPageId(url);
         if (updateHistory) {
@@ -312,6 +313,39 @@ $(document).ready(async function() {
         navigateInternalLink);
     $('#my-tracks-link, #tutorials-link, #links-link, #about-link, #artists-link, #tracks-link, #patches-link, #archived-songs-link, #archived-refills-link')
         .on('click', navigateInternalLink);
+
+    function openHeaderContextMenu(event) {
+        var tutorials = this.id === 'tutorials-link';
+        var items = $(tutorials ? '#tutorials-page .tutorial-card' : '#links-page .featured-link')
+            .map(function() {
+                var link = document.createElement('a');
+                link.href = this.href;
+                var title = this.querySelector('strong') || this.querySelector('img');
+                link.textContent = title.tagName === 'IMG' ? title.alt.replace(/^Visit /, '') : title.textContent;
+                if (tutorials) {
+                    link.addEventListener('click', function(event) {
+                        navigateInternalLink.call(this, event);
+                        if (event.defaultPrevented) {
+                            window.scrollTo(0, 0);
+                        }
+                    });
+                } else {
+                    link.target = this.target;
+                    link.rel = this.rel;
+                }
+                return link;
+            }).get();
+        window.showContextMenu(event, this, tutorials ? 'Tutorials' : 'Links', items);
+    }
+
+    $('#tutorials-link, #links-link')
+        .attr({'aria-haspopup': 'menu', 'aria-expanded': 'false'})
+        .on('contextmenu', openHeaderContextMenu)
+        .on('keydown', function(event) {
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                openHeaderContextMenu.call(this, event);
+            }
+        });
     window.addEventListener('popstate', function() {
         window.showPage(window.location.href, false);
     });

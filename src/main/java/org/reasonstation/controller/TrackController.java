@@ -1,5 +1,7 @@
 package org.reasonstation.controller;
 
+import static org.reasonstation.util.TextPatterns.VSTS_USED_PATTERN;
+
 import org.reasonstation.entity.Track;
 import org.reasonstation.entity.User;
 import org.reasonstation.repository.TrackDownloadRepository;
@@ -43,6 +45,7 @@ import java.util.regex.Pattern;
 public class TrackController {
     private static final int MAX_ARTIST_ALIAS_LENGTH = 255;
     private static final int MAX_TRACK_NAME_LENGTH = 255;
+    private static final int MAX_VSTS_USED_LENGTH = 1024;
     private static final int MAX_FILENAME_LENGTH = 255;
     private static final long MAX_FILE_SIZE = 80L * 1024 * 1024;
     private static final long MAX_IMAGE_SIZE = 30L * 1024 * 1024;
@@ -277,8 +280,9 @@ public class TrackController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "audioLink", required = false) String audioLink,
             @RequestParam(value = "image", required = false) MultipartFile image,
-            @RequestParam(value = "audio", required = false) MultipartFile audio) throws IOException {
-        return saveTrack(authentication, artistAlias, trackName, musicStyle, file, audioLink, image, audio, null);
+            @RequestParam(value = "audio", required = false) MultipartFile audio,
+            @RequestParam(value = "vstsUsed", required = false) String vstsUsed) throws IOException {
+        return saveTrack(authentication, artistAlias, trackName, musicStyle, file, audioLink, image, audio, vstsUsed, null);
     }
 
     @PutMapping(value = "/{trackid}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -290,7 +294,8 @@ public class TrackController {
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "audioLink", required = false) String audioLink,
             @RequestParam(value = "image", required = false) MultipartFile image,
-            @RequestParam(value = "audio", required = false) MultipartFile audio) throws IOException {
+            @RequestParam(value = "audio", required = false) MultipartFile audio,
+            @RequestParam(value = "vstsUsed", required = false) String vstsUsed) throws IOException {
         if (trackid == null || trackid < 1) {
             return ResponseEntity.badRequest().body(Map.of("error", "Track ID must be a positive integer."));
         }
@@ -307,12 +312,12 @@ public class TrackController {
         return saveTrack(authentication, artistAlias, trackName, musicStyle,
                 file == null || file.isEmpty() ? null : file, audioLink,
                 image == null || image.isEmpty() ? null : image,
-                audio == null || audio.isEmpty() ? null : audio, existing.get());
+                audio == null || audio.isEmpty() ? null : audio, vstsUsed, existing.get());
     }
 
     private ResponseEntity<?> saveTrack(Authentication authentication, String artistAlias, String trackName,
                                         String musicStyle, MultipartFile file, String audioLink,
-                                        MultipartFile image, MultipartFile audio, Track existing) throws IOException {
+                                        MultipartFile image, MultipartFile audio, String vstsUsed, Track existing) throws IOException {
         var currentUser = findCurrentUser(authentication);
         if (currentUser.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -326,6 +331,15 @@ public class TrackController {
         String trimmedArtistAlias = artistAlias == null ? "" : artistAlias.trim();
         String trimmedTrackName = trackName == null ? "" : trackName.trim();
         String trimmedMusicStyle = musicStyle == null ? "" : musicStyle.trim();
+        String trackVstsUsed = vstsUsed == null
+                ? (existing == null || existing.getVstsUsed() == null ? "" : existing.getVstsUsed())
+                : vstsUsed;
+        trackVstsUsed = trackVstsUsed.replace("\r\n", "\n");
+        if (trackVstsUsed.length() > MAX_VSTS_USED_LENGTH
+                || (!trackVstsUsed.isEmpty() && !VSTS_USED_PATTERN.matcher(trackVstsUsed).matches())) {
+            return ResponseEntity.badRequest().body(Map.of("error",
+                    "VSTs Used must be 1024 characters or fewer and may contain only letters, numbers, spaces, commas, line breaks, and ()[]_.'+-."));
+        }
         String trimmedAudioLink = audioLink == null
                 ? (existing == null || existing.getAudioLink() == null ? "" : existing.getAudioLink())
                 : audioLink.trim();
@@ -416,6 +430,7 @@ public class TrackController {
             track.setProgramVersion(existing.getProgramVersion());
         }
         track.setAudioLink(trimmedAudioLink.isEmpty() ? null : trimmedAudioLink);
+        track.setVstsUsed(trackVstsUsed.isBlank() ? null : trackVstsUsed);
         String lowercaseFilename = filename.toLowerCase(Locale.ROOT);
         if (file != null && lowercaseFilename.endsWith(".rps")) {
             track.setProgramVersion(ReasonFileMetadata.programVersion(content).orElse("1.0.0"));
@@ -523,19 +538,21 @@ public class TrackController {
     private record TrackResponse(Long trackid, String artistAlias, String trackName, String musicStyle,
                                  String filename, Long filesize, long downloadCount, Double averageTrackRating,
                                  java.time.Instant dateUploaded, String audioLink, String programVersion,
-                                 String imageUri, String audioUri, Long audioFilesize, java.net.URI imageUrl) {
+                                 String imageUri, String audioUri, Long audioFilesize, java.net.URI imageUrl,
+                                 String vstsUsed) {
         private static TrackResponse from(TrackWithRating track, java.net.URI imageUrl) {
             return new TrackResponse(track.trackid(), track.artistAlias(), track.trackName(),
                     track.musicStyle(), track.filename(), track.filesize(), track.downloadCount(),
                     track.averageTrackRating(), track.dateUploaded(), track.audioLink(), track.programVersion(),
-                    track.imageUri(), track.audioUri(), track.audioFilesize(), imageUrl);
+                    track.imageUri(), track.audioUri(), track.audioFilesize(), imageUrl, track.vstsUsed());
         }
 
         private static TrackResponse from(Track track, int downloadCount) {
             return new TrackResponse(track.getTrackid(), track.getArtistAlias(),
                     track.getTrackName(), track.getMusicStyle(), track.getFilename(),
                     track.getFilesize(), downloadCount, null, track.getDateUploaded(), track.getAudioLink(),
-                    track.getProgramVersion(), track.getImageUri(), track.getAudioUri(), track.getAudioFilesize(), null);
+                    track.getProgramVersion(), track.getImageUri(), track.getAudioUri(), track.getAudioFilesize(), null,
+                    track.getVstsUsed());
         }
     }
 

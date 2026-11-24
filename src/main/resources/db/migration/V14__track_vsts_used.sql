@@ -1,0 +1,1 @@
+ALTER TABLE tracks ADD COLUMN vsts_used VARCHAR(1024);

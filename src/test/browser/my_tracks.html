@@ -32,6 +32,7 @@
         var track = {
             trackid: 1, artistAlias: 'Artist', trackName: 'Original track', musicStyle: 'Electronic',
             audioLink: 'https://soundcloud.com/artist/song', filename: 'song.reason',
+            vstsUsed: 'Serum 2 [Lead]',
             imageUri: 'old-image', audioUri: 'old-audio', filesize: 1024, downloadCount: 7,
             imageUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
         };
@@ -158,6 +159,16 @@
                 && $('#track-name').val() === track.trackName
                 && $('#music-style').val() === track.musicStyle
                 && $('#audio-link').val() === track.audioLink, 'Track properties are prefilled');
+            assert($('#vsts-used').val() === track.vstsUsed
+                && $('#vsts-used-count').text() === track.vstsUsed.length + ' / 1024',
+                'VST information and character count are prefilled');
+            $('#vsts-used').val('Serum,<>\nFX').trigger('input');
+            assert($('#vsts-used').val() === 'Serum,\nFX'
+                && $('#vsts-used-count').text() === '9 / 1024',
+                'VST input allows commas, filters unsupported characters and updates its count');
+            $('#patch-description').val('Patch, description').trigger('input');
+            assert($('#patch-description').val() === 'Patch description',
+                'Comma support does not change patch descriptions');
             assert(!$('#track-file').prop('required') && !$('#track-file').prop('multiple'),
                 'Editing allows one optional replacement Reason file');
             assert($('label[for="track-file"] .edit-file-optional').is(':visible'),
@@ -166,6 +177,8 @@
             $('#upload-track-form').trigger('submit');
             assert(requests[0].url === '/api/tracks/1'
                 && requests[0].data.get('trackName') === 'Updated track', 'Track edits use PUT and updated properties');
+            assert(requests[0].data.get('vstsUsed') === 'Serum,\nFX',
+                'VST editing preserves line breaks');
             assert(!requests[0].data.has('file') && !requests[0].data.has('image')
                 && !requests[0].data.has('audio'), 'Unselected replacements are omitted');
             $('#upload-dialog-backdrop').trigger('mousedown');
@@ -210,6 +223,8 @@
                 'Upload mode is restored after editing');
             assert($('label[for="track-file"] .edit-file-optional').is('[hidden]'),
                 'Reason file is not labelled optional for new uploads');
+            assert($('#vsts-used').val() === '' && $('#vsts-used-count').text() === '0 / 1024',
+                'New uploads reset VST information and character count');
             $('.cancel-upload-dialog:visible')[0].click();
             $('.edit-patch-button')[0].click();
             assert($('#patch-artist-alias').val() === patch.artistAlias
@@ -258,9 +273,23 @@
             $('#track-name').val('New track');
             $('#music-style').val('Electronic');
             selectFile('track-file', 'new.reason');
+            $('#vsts-used').val('A'.repeat(1025));
+            var requestCount = requests.length;
+            $('#upload-track-form').trigger('submit');
+            assert(requests.length === requestCount && $('#upload-status').text().includes('1024'),
+                'VST validation rejects overlong values before upload');
+            $('#vsts-used').val('Invalid & VST');
+            $('#upload-track-form').trigger('submit');
+            assert(requests.length === requestCount && $('#upload-status').hasClass('error'),
+                'VST validation rejects unsupported characters even without an input event');
+            $('#vsts-used').val('A'.repeat(1024)).trigger('input');
+            assert($('#vsts-used-count').text() === '1024 / 1024', 'VST counter supports the full limit');
+            $('#vsts-used').val('Serum,\nFX').trigger('input');
             $('#upload-track-form').trigger('submit');
             assert(requests[5].method === 'POST' && requests[5].url === '/api/tracks',
                 'New track uploads still use POST through the background list');
+            assert(requests[5].data.get('vstsUsed') === 'Serum,\nFX',
+                'New track uploads preserve VST line breaks');
             requests[5].finish(201);
             await tick();
             $('#upload-patch-button')[0].click();

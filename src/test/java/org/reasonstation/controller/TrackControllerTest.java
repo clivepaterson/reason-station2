@@ -81,7 +81,7 @@ class TrackControllerTest {
         when(authentication.getName()).thenReturn("listener");
         when(users.findByAlias("listener")).thenReturn(Optional.of(user));
 
-        var response = controller.uploadTrack(authentication, "Artist", "Track", "Rock", trackFile(), null, null, null);
+        var response = controller.uploadTrack(authentication, "Artist", "Track", "Rock", trackFile(), null, null, null, null);
 
         assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
         assertEquals(Map.of("error", "Verify your email address before uploading tracks."),
@@ -99,7 +99,7 @@ class TrackControllerTest {
         when(tracks.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = controller.uploadTrack(
-                authentication, "Artist Name", "Track Name", "Rock", trackFile(), null, null, null);
+                authentication, "Artist Name", "Track Name", "Rock", trackFile(), null, null, null, null);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         verify(storage).upload(any(), any(), any());
@@ -113,6 +113,74 @@ class TrackControllerTest {
         assertEquals(null, savedTrack.getValue().getAudioUri());
         assertEquals(null, savedTrack.getValue().getAudioFilesize());
         assertEquals(null, savedTrack.getValue().getProgramVersion());
+        assertEquals(null, savedTrack.getValue().getVstsUsed());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "", "   ", "\r\n", "Serum 2 (Lead) [FX]_.'+-", "Serum, Vital, FX",
+            "Serum\rFX", "Serum\nFX", "Serum\r\nFX", "\r\nSerum\r\n\r\nFX\r\n"
+    })
+    void uploadsOptionalVstInformation(String vstsUsed) throws Exception {
+        when(authentication.getName()).thenReturn("listener");
+        when(users.findByAlias("listener")).thenReturn(Optional.of(user(true)));
+        when(storage.upload(any(), any(), any())).thenReturn("s3://tracks/upload");
+        when(tracks.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        String expected = vstsUsed.isBlank() ? null : vstsUsed.replace("\r\n", "\n");
+
+        standaloneSetup(controller).build()
+                .perform(multipart("/api/tracks").file(trackFile()).principal(authentication)
+                        .param("artistAlias", "Artist").param("trackName", "Track")
+                        .param("musicStyle", "Rock").param("vstsUsed", vstsUsed))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vstsUsed").value(expected));
+
+        verify(tracks).save(org.mockito.ArgumentMatchers.argThat(track ->
+                java.util.Objects.equals(expected, track.getVstsUsed())));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A", "\n", "\r\n"})
+    void acceptsVstInformationAtMaximumLengthAfterNormalizingLineEndings(String ending) throws Exception {
+        when(authentication.getName()).thenReturn("listener");
+        when(users.findByAlias("listener")).thenReturn(Optional.of(user(true)));
+        when(storage.upload(any(), any(), any())).thenReturn("s3://tracks/upload");
+        when(tracks.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        String vstsUsed = "A".repeat(1023) + ending;
+        String expected = vstsUsed.replace("\r\n", "\n");
+
+        standaloneSetup(controller).build()
+                .perform(multipart("/api/tracks").file(trackFile()).principal(authentication)
+                        .param("artistAlias", "Artist").param("trackName", "Track")
+                        .param("musicStyle", "Rock").param("vstsUsed", vstsUsed))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.vstsUsed").value(expected));
+
+        verify(tracks).save(org.mockito.ArgumentMatchers.argThat(track ->
+                expected.equals(track.getVstsUsed())));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<script>", "VST & FX", "Synth/FX", "Synth: FX", "Synth\tFX"})
+    void rejectsInvalidVstCharacters(String vstsUsed) throws IOException {
+        assertInvalidVstInformation(vstsUsed);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A", "\n", "\r\n"})
+    void rejectsOverlongVstInformationAfterNormalizingLineEndings(String ending) throws IOException {
+        assertInvalidVstInformation("A".repeat(1024) + ending);
+    }
+
+    private void assertInvalidVstInformation(String vstsUsed) throws IOException {
+        when(authentication.getName()).thenReturn("listener");
+        when(users.findByAlias("listener")).thenReturn(Optional.of(user(true)));
+
+        var response = controller.uploadTrack(authentication, "Artist", "Track", "Rock",
+                trackFile(), null, null, null, vstsUsed);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        verifyNoInteractions(storage, tracks);
     }
 
     @ParameterizedTest
@@ -137,7 +205,7 @@ class TrackControllerTest {
                 .putInt(version.length).put(version).array();
         var file = new MockMultipartFile("file", filename, "application/octet-stream", content);
 
-        var response = controller.uploadTrack(authentication, "Artist", "Track", "Rock", file, null, null, null);
+        var response = controller.uploadTrack(authentication, "Artist", "Track", "Rock", file, null, null, null, null);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         ArgumentCaptor<Track> savedTrack = ArgumentCaptor.forClass(Track.class);
@@ -162,7 +230,7 @@ class TrackControllerTest {
                 ByteBuffer.allocate(12 + content.length()).put(fileHeader(filename))
                         .put(content.getBytes(StandardCharsets.US_ASCII)).array());
 
-        var response = controller.uploadTrack(authentication, "Artist", "Track", "Rock", file, null, null, null);
+        var response = controller.uploadTrack(authentication, "Artist", "Track", "Rock", file, null, null, null, null);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         ArgumentCaptor<Track> savedTrack = ArgumentCaptor.forClass(Track.class);
@@ -179,7 +247,7 @@ class TrackControllerTest {
         var file = new MockMultipartFile("file", "song.reason", "application/octet-stream",
                 "X15_FILEPROGRAMVERSIONBODY".getBytes(StandardCharsets.US_ASCII));
 
-        var response = controller.uploadTrack(authentication, "Artist", "Track", "Rock", file, null, null, null);
+        var response = controller.uploadTrack(authentication, "Artist", "Track", "Rock", file, null, null, null, null);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         ArgumentCaptor<Track> savedTrack = ArgumentCaptor.forClass(Track.class);
@@ -225,7 +293,7 @@ class TrackControllerTest {
         when(tracks.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = controller.uploadTrack(
-                authentication, "Artist", "Track", "Rock", trackFile(), audioLink, null, null);
+                authentication, "Artist", "Track", "Rock", trackFile(), audioLink, null, null, null);
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         ArgumentCaptor<Track> savedTrack = ArgumentCaptor.forClass(Track.class);
@@ -258,7 +326,7 @@ class TrackControllerTest {
         when(tracks.findByUseridWithRating(7L)).thenReturn(java.util.List.of(
                 new TrackWithRating(42L, 7L, "Artist", "Track", "Rock", "song.reason", 3L,
                         "s3://tracks/song", java.time.Instant.now(), null, 0, audioLink, "13.2.1",
-                        "s3://tracks/track-images/cover", "s3://tracks/track-audio/preview", 1572864L)));
+                        "s3://tracks/track-images/cover", "s3://tracks/track-audio/preview", 1572864L, "Serum")));
 
         standaloneSetup(controller).build()
                 .perform(get("/api/tracks/me").principal(authentication))
@@ -268,7 +336,8 @@ class TrackControllerTest {
                 .andExpect(jsonPath("$[0].imageUri").value("s3://tracks/track-images/cover"))
                 .andExpect(jsonPath("$[0].imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$[0].audioUri").value("s3://tracks/track-audio/preview"))
-                .andExpect(jsonPath("$[0].audioFilesize").value(1572864));
+                .andExpect(jsonPath("$[0].audioFilesize").value(1572864))
+                .andExpect(jsonPath("$[0].vstsUsed").value("Serum"));
     }
 
     @ParameterizedTest
@@ -280,7 +349,7 @@ class TrackControllerTest {
         when(tracks.findByUseridWithRating(7L)).thenReturn(java.util.List.of(
                 new TrackWithRating(42L, 7L, "Artist", "Track", "Rock", "song.reason", 3L,
                         "s3://tracks/song", java.time.Instant.now(), null, 0, null, null,
-                        imageUri, null, null)));
+                        imageUri, null, null, null)));
 
         standaloneSetup(controller).build()
                 .perform(get("/api/tracks/me").principal(authentication))
@@ -491,7 +560,7 @@ class TrackControllerTest {
         when(users.findByAlias("listener")).thenReturn(Optional.of(user(true)));
 
         var response = controller.uploadTrack(
-                authentication, "Artist", "Track", "Rock", trackFile(), audioLink, null, null);
+                authentication, "Artist", "Track", "Rock", trackFile(), audioLink, null, null, null);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         verifyNoInteractions(storage, tracks);
@@ -530,7 +599,7 @@ class TrackControllerTest {
         when(users.findByAlias("listener")).thenReturn(Optional.of(user(true)));
 
         var response = controller.uploadTrack(
-                authentication, "Artist", "T".repeat(256), "Rock", trackFile(), null, null, null);
+                authentication, "Artist", "T".repeat(256), "Rock", trackFile(), null, null, null, null);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         verify(storage, never()).upload(any(), any(), any());
@@ -545,7 +614,7 @@ class TrackControllerTest {
                 "file", "../song.reason", "application/octet-stream", new byte[]{1});
 
         var response = controller.uploadTrack(
-                authentication, "Artist", "Track", "Rock", unsafeFile, null, null, null);
+                authentication, "Artist", "Track", "Rock", unsafeFile, null, null, null, null);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         verify(storage, never()).upload(any(), any(), any());
@@ -562,7 +631,7 @@ class TrackControllerTest {
         when(oversizedFile.getSize()).thenReturn(80L * 1024 * 1024 + 1);
 
         var response = controller.uploadTrack(
-                authentication, "Artist", "Track", "Rock", oversizedFile, null, null, null);
+                authentication, "Artist", "Track", "Rock", oversizedFile, null, null, null, null);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         verify(storage, never()).upload(any(), any(), any());

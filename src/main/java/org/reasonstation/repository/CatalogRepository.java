@@ -112,6 +112,8 @@ public class CatalogRepository {
                        t.music_style,
                        t.filename,
                        t.program_version,
+                       t.audio_uri,
+                       t.vsts_used,
                        t.filesize,
                        t.date_uploaded,
                        AVG(r.rating) AS average_rating
@@ -132,7 +134,9 @@ public class CatalogRepository {
                         resultSet.getObject("filesize", Long.class),
                         toInstant(resultSet.getTimestamp("date_uploaded")),
                         toDouble(resultSet.getBigDecimal("average_rating")),
-                        resultSet.getString("program_version")));
+                        resultSet.getString("program_version"),
+                        resultSet.getString("audio_uri"),
+                        resultSet.getString("vsts_used")));
         return page(items, page, pageSize, totalElements);
     }
 
@@ -292,7 +296,7 @@ public class CatalogRepository {
 
     public record TrackListItem(Long trackid, String artistAlias, String trackName, String musicStyle,
                                 String filename, Long filesize, Instant dateUploaded,
-                                Double averageRating, String programVersion) {
+                                Double averageRating, String programVersion, String audioUri, String vstsUsed) {
     }
 
     public record PatchListItem(Long patchid, String artistAlias, String patchName, String description,

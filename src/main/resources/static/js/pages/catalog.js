@@ -1,4 +1,51 @@
 (function() {
+    function trackContextActions(track) {
+        var hasAudio = Boolean(track.audioUri && track.audioUri.trim());
+        var path = '/api/tracks/' + encodeURIComponent(track.trackid);
+        var project = document.createElement('a');
+        project.href = path + '/download';
+        project.download = track.filename || '';
+        project.textContent = 'Download (' + (track.filename || 'Reason project') + ')';
+        var mp3Filename = track.trackName + '.mp3';
+        var mp3 = document.createElement(hasAudio ? 'a' : 'button');
+        mp3.textContent = 'Download (' + mp3Filename + ')';
+        var play = document.createElement('button');
+        play.type = 'button';
+        if (hasAudio) {
+            mp3.href = path + '/audio';
+            mp3.download = mp3Filename;
+            window.bindTrackAudioLink(play, track, {compact: true});
+        } else {
+            mp3.type = 'button';
+            mp3.disabled = true;
+            play.disabled = true;
+            mp3.title = play.title = 'No MP3 is available for this track.';
+        }
+        play.textContent = 'Play mp3';
+        var copyLink = window.createCopyLinkButton(
+            '/tracks/' + encodeURIComponent(track.trackid), track.trackName);
+        copyLink.textContent = 'Copy link';
+        var copyEmbed = window.createCopyEmbedButton(track);
+        copyEmbed.textContent = 'Copy embed html';
+        return [project, mp3, play, copyLink, copyEmbed];
+    }
+
+    function patchContextActions(patch) {
+        var download = window.createCatalogDownloadLink(
+            'patch', patch.patchid, patch.patchName, patch.filename)[0];
+        download.textContent = 'Download (' + (patch.filename || 'patch file') + ')';
+        var copyLink = window.createCopyLinkButton(
+            '/patches/' + encodeURIComponent(patch.patchid), patch.patchName);
+        copyLink.textContent = 'Copy link';
+        return [download, copyLink];
+    }
+
+    function showCatalogContextMenu(event, row, item, config) {
+        window.showContextMenu(event, row,
+            config.label.charAt(0).toUpperCase() + config.label.slice(1) + ' actions',
+            config.contextActions(item));
+    }
+
     var catalogs = {
         artists: {
             endpoint: '/api/catalog/artists',
@@ -28,6 +75,7 @@
             paginationId: 'tracks-catalog-pagination',
             defaultSort: 'dateUploaded',
             label: 'track',
+            contextActions: trackContextActions,
             filterFormId: 'tracks-catalog-filter-form',
             filterInputId: 'tracks-catalog-filter-input',
             cells: function(item) {
@@ -39,6 +87,8 @@
                     formatFileSize(item.filesize),
                     formatDate(item.dateUploaded),
                     formatRating(item.averageRating),
+                    trackAudioLink(item),
+                    $(window.createVstInfoIcon(item.vstsUsed)),
                     window.createCatalogDownloadLink(
                         'track', item.trackid, item.trackName, item.filename),
                     $(window.createCopyLinkButton(
@@ -54,6 +104,7 @@
             paginationId: 'patches-pagination',
             defaultSort: 'dateUploaded',
             label: 'patch',
+            contextActions: patchContextActions,
             filterFormId: 'patches-filter-form',
             filterInputId: 'patches-filter-input',
             cells: function(item) {
@@ -173,6 +224,18 @@
             .text(label);
     }
 
+    function trackAudioLink(track) {
+        if (!track.audioUri || !track.audioUri.trim()) {
+            return '';
+        }
+        var link = document.createElement('a');
+        link.className = 'catalog-audio-link';
+        link.href = '/api/tracks/' + encodeURIComponent(track.trackid) + '/audio';
+        window.bindTrackAudioLink(link, track, {compact: true});
+        link.textContent = '\u25b6';
+        return $(link);
+    }
+
     window.createCatalogDownloadLink = function(type, id, name, filename) {
         var resource = type === 'patch' ? 'patches' : 'tracks';
         var icon = $('<img>')
@@ -286,6 +349,7 @@
     }
 
     window.loadCatalogPage = function(catalogName, url) {
+        window.closeContextMenu(false);
         var config = catalogs[catalogName];
         var requestId = config.requestId = (config.requestId || 0) + 1;
         var state = currentState(config, url);
@@ -331,6 +395,18 @@
                     + config.label + (result.totalElements === 1 ? '' : 's') + '.');
                 result.items.forEach(function(item) {
                     var row = $('<tr>');
+                    if (config.contextActions) {
+                        row.attr({'tabindex': '0', 'aria-haspopup': 'menu'})
+                            .on('contextmenu', function(event) {
+                                showCatalogContextMenu(event, this, item, config);
+                            })
+                            .on('keydown', function(event) {
+                                if (event.key === 'ContextMenu'
+                                        || (event.shiftKey && event.key === 'F10')) {
+                                    showCatalogContextMenu(event, this, item, config);
+                                }
+                            });
+                    }
                     config.cells(item).forEach(function(value) {
                         appendCell(row, value);
                     });

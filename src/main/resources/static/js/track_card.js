@@ -2,6 +2,83 @@
     var dialog;
     var dialogContent;
     var requestId = 0;
+    var vstPopup;
+    var vstTrigger;
+    var vstHideTimer;
+
+    function hideVstInfo() {
+        clearTimeout(vstHideTimer);
+        if (vstTrigger) {
+            vstTrigger.removeAttribute('aria-describedby');
+            vstTrigger = null;
+        }
+        if (vstPopup && vstPopup.matches(':popover-open')) {
+            vstPopup.hidePopover();
+        }
+    }
+
+    function scheduleHideVstInfo() {
+        clearTimeout(vstHideTimer);
+        vstHideTimer = setTimeout(function() {
+            if (vstTrigger && (vstTrigger.matches(':hover') || document.activeElement === vstTrigger
+                    || vstPopup.matches(':hover'))) {
+                return;
+            }
+            hideVstInfo();
+        }, 150);
+    }
+
+    function showVstInfo(trigger, text) {
+        hideVstInfo();
+        if (!vstPopup) {
+            vstPopup = document.createElement('div');
+            vstPopup.id = 'vst-info-popup';
+            vstPopup.className = 'vst-info-popup';
+            vstPopup.setAttribute('popover', 'manual');
+            vstPopup.setAttribute('role', 'tooltip');
+            appendTextElement(vstPopup, 'h2', '', 'VSTs Used');
+            appendTextElement(vstPopup, 'div', 'vst-info-text', '');
+            vstPopup.addEventListener('mouseenter', function() { clearTimeout(vstHideTimer); });
+            vstPopup.addEventListener('mouseleave', scheduleHideVstInfo);
+            document.addEventListener('keydown', function(event) {
+                if (event.key === 'Escape' && vstTrigger) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    hideVstInfo();
+                }
+            }, true);
+            document.addEventListener('pointerdown', function(event) {
+                if (vstTrigger && !vstTrigger.contains(event.target) && !vstPopup.contains(event.target)) {
+                    hideVstInfo();
+                }
+            });
+            document.addEventListener('scroll', function(event) {
+                if (!vstPopup.contains(event.target)) {
+                    hideVstInfo();
+                }
+            }, true);
+            document.addEventListener('close', function(event) {
+                if (vstTrigger && event.target.contains(vstTrigger)) {
+                    hideVstInfo();
+                }
+            }, true);
+            window.addEventListener('resize', hideVstInfo);
+        }
+        // The top layer keeps notes visible outside scrolling tables and modal track cards.
+        (trigger.closest('dialog') || document.body).appendChild(vstPopup);
+        vstPopup.querySelector('.vst-info-text').textContent = text.replace(/\r\n?/g, '\n');
+        vstTrigger = trigger;
+        trigger.setAttribute('aria-describedby', vstPopup.id);
+        vstPopup.showPopover();
+        var bounds = trigger.getBoundingClientRect();
+        var left = Math.max(16, Math.min(bounds.left, window.innerWidth - vstPopup.offsetWidth - 16));
+        var top = bounds.bottom + 8;
+        if (top + vstPopup.offsetHeight > window.innerHeight - 16) {
+            top = Math.max(16, bounds.top - vstPopup.offsetHeight - 8);
+        }
+        vstPopup.style.left = left + 'px';
+        vstPopup.style.top = top + 'px';
+    }
 
     function ensureCardDialog() {
         if (dialog) {
@@ -139,6 +216,38 @@
         return button;
     };
 
+    window.createVstInfoIcon = function(vstsUsed, showLabel) {
+        if (!vstsUsed || !vstsUsed.trim()) {
+            return null;
+        }
+        var button = document.createElement('button');
+        button.className = 'track-vst-info';
+        button.type = 'button';
+        var icon = appendTextElement(button, 'span', 'vst-info-icon', '');
+        icon.setAttribute('aria-hidden', 'true');
+        button.setAttribute('aria-label', 'VST Info');
+        if (showLabel) {
+            appendTextElement(button, 'span', 'vst-info-label', ' Info');
+        }
+        function show() { showVstInfo(button, vstsUsed); }
+        button.addEventListener('mouseenter', show);
+        button.addEventListener('focus', show);
+        button.addEventListener('click', show);
+        button.addEventListener('mouseleave', scheduleHideVstInfo);
+        button.addEventListener('blur', scheduleHideVstInfo);
+        return button;
+    };
+
+    window.addTrackVstInfo = function(filename, vstsUsed) {
+        var vstInfo = window.createVstInfoIcon(vstsUsed, true);
+        if (vstInfo) {
+            var row = document.createElement('div');
+            row.className = 'track-file-row';
+            filename.replaceWith(row);
+            row.append(filename, vstInfo);
+        }
+    };
+
     window.createTrackCard = function(track, options) {
         options = options || {};
 
@@ -182,6 +291,7 @@
             appendTextElement(filename, 'span', 'track-link-filesize', ' (' + formattedFilesize + ')');
         }
         content.appendChild(filename);
+        window.addTrackVstInfo(filename, track.vstsUsed);
 
         if (track.audioUri && track.audioUri.trim()) {
             var mp3Link = document.createElement('a');

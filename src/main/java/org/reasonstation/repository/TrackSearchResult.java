@@ -16,5 +16,6 @@ public record TrackSearchResult(
         String programVersion,
         String imageUri,
         String audioUri,
-        Long audioFilesize) {
+        Long audioFilesize,
+        String vstsUsed) {
 }

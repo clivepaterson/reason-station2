@@ -59,7 +59,7 @@ class DiscoveryControllerTest {
         var uploaded = java.time.Instant.parse("2026-11-03T12:00:00Z");
         var track = new TrackWithRating(42L, 7L, "Artist", "Song", "Rock", "song.reason", 1024L,
                 "s3://private/project", uploaded, 8.5, 3, "https://soundcloud.com/artist/song", "13",
-                "s3://tracks/image", "s3://tracks/audio", 2048L);
+                "s3://tracks/image", "s3://tracks/audio", 2048L, "Serum");
         when(tracks.findWithRatingById(42L)).thenReturn(Optional.of(track));
         when(storage.createImageUrl("s3://tracks/image"))
                 .thenReturn(java.net.URI.create("https://storage.example/cover"));
@@ -77,6 +77,7 @@ class DiscoveryControllerTest {
                 .andExpect(jsonPath("$.filename").value("song.reason"))
                 .andExpect(jsonPath("$.filesize").value(1024))
                 .andExpect(jsonPath("$.audioFilesize").value(2048))
+                .andExpect(jsonPath("$.vstsUsed").value("Serum"))
                 .andExpect(jsonPath("$.downloadCount").value(3))
                 .andExpect(jsonPath("$.averageTrackRating").value(8.5))
                 .andExpect(jsonPath("$.dateUploaded").value(uploaded.toString()))
@@ -327,14 +328,14 @@ class DiscoveryControllerTest {
         Long audioFilesize = programVersion == null ? null : 1572864L;
         var track = new TrackWithRating(42L, 7L, "Artist", "Track", "Rock",
                 "song.reason", 3L, "s3://tracks/song", java.time.Instant.now(), 8.0, 2, audioLink, programVersion,
-                imageUri, audioUri, audioFilesize);
+                imageUri, audioUri, audioFilesize, "Serum");
         when(feeds.findRandomTracks(10)).thenReturn(List.of(track));
         when(tracks.findByArtistAlias("Artist", 20, 0)).thenReturn(List.of(track));
         when(tracks.searchByArtistAliasOrTrackName("Track", 20, 0)).thenReturn(List.of(
                 new TrackSearchResult(track.trackid(), track.artistAlias(), track.trackName(),
                         track.musicStyle(), track.filename(), track.filesize(), track.dateUploaded(),
                         track.averageTrackRating(), track.downloadCount(), audioLink, track.programVersion(),
-                        imageUri, audioUri, audioFilesize)));
+                        imageUri, audioUri, audioFilesize, "Serum")));
         when(tracks.countByArtistAliasOrTrackName("Track")).thenReturn(1L);
         var mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
@@ -345,7 +346,8 @@ class DiscoveryControllerTest {
                 .andExpect(jsonPath("$[0].imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$[0].audioUri").value(audioUri))
                 .andExpect(jsonPath("$[0].audioFilesize").value(audioFilesize))
-                .andExpect(jsonPath("$[0].programVersion").value(programVersion));
+                .andExpect(jsonPath("$[0].programVersion").value(programVersion))
+                .andExpect(jsonPath("$[0].vstsUsed").value("Serum"));
         mockMvc.perform(get("/api/discovery/artist-tracks").param("artistAlias", "Artist"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.results[0].audioLink").value(audioLink))
@@ -353,7 +355,8 @@ class DiscoveryControllerTest {
                 .andExpect(jsonPath("$.results[0].imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$.results[0].audioUri").value(audioUri))
                 .andExpect(jsonPath("$.results[0].audioFilesize").value(audioFilesize))
-                .andExpect(jsonPath("$.results[0].programVersion").value(programVersion));
+                .andExpect(jsonPath("$.results[0].programVersion").value(programVersion))
+                .andExpect(jsonPath("$.results[0].vstsUsed").value("Serum"));
         mockMvc.perform(get("/api/discovery/search").param("query", "Track"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.results[0].audioLink").value(audioLink))
@@ -361,7 +364,8 @@ class DiscoveryControllerTest {
                 .andExpect(jsonPath("$.results[0].imageUrl").value(imageUrl))
                 .andExpect(jsonPath("$.results[0].audioUri").value(audioUri))
                 .andExpect(jsonPath("$.results[0].audioFilesize").value(audioFilesize))
-                .andExpect(jsonPath("$.results[0].programVersion").value(programVersion));
+                .andExpect(jsonPath("$.results[0].programVersion").value(programVersion))
+                .andExpect(jsonPath("$.results[0].vstsUsed").value("Serum"));
     }
 
     @Test
@@ -379,7 +383,7 @@ class DiscoveryControllerTest {
         when(tracks.findByArtistAlias("Artist", 20, 0)).thenReturn(List.of(
                 new TrackWithRating(42L, 7L, "Artist", "Track", "Rock", "song.reason", 3L,
                         "s3://tracks/song", java.time.Instant.now(), null, 0, null, null,
-                        imageUri, null, null)));
+                        imageUri, null, null, null)));
 
         MockMvcBuilders.standaloneSetup(controller).build()
                 .perform(get("/api/discovery/artist-tracks").param("artistAlias", "Artist"))

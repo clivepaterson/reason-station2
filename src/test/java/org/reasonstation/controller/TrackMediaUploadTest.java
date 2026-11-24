@@ -242,7 +242,7 @@ class TrackMediaUploadTest {
     }
 
     private org.springframework.http.ResponseEntity<?> upload(MultipartFile image, MultipartFile audio) throws Exception {
-        return controller.uploadTrack(authentication, "Artist", "Track", "Rock", reasonFile(), null, image, audio);
+        return controller.uploadTrack(authentication, "Artist", "Track", "Rock", reasonFile(), null, image, audio, null);
     }
 
     private MockMultipartFile reasonFile() {

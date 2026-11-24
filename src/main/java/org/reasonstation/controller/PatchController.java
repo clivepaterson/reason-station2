@@ -1,5 +1,7 @@
 package org.reasonstation.controller;
 
+import static org.reasonstation.util.TextPatterns.DESCRIPTION_PATTERN;
+
 import org.reasonstation.entity.Patch;
 import org.reasonstation.entity.User;
 import org.reasonstation.repository.PatchRepository;
@@ -48,8 +50,6 @@ public class PatchController {
             ".pulver", ".gator", ".cmb", ".thor", ".kong", ".drp", ".zyp", ".patch",
             ".repatch", ".sf2", ".rx2", ".rcy", ".rex");
     private static final Pattern PATCH_TEXT_PATTERN =
-            Pattern.compile("[A-Za-z0-9()\\[\\]_.'+\\- ]+");
-    private static final Pattern DESCRIPTION_PATTERN =
             Pattern.compile("[A-Za-z0-9()\\[\\]_.'+\\- ]+");
 
     private final PatchRepository patches;

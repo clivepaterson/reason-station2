@@ -27,6 +27,7 @@ public interface TrackRepository extends CrudRepository<Track, Long> {
                    t.image_uri,
                    t.audio_uri,
                    t.audio_filesize,
+                   t.vsts_used,
                    t.date_uploaded,
                    (SELECT AVG(r.rating)
                     FROM track_ratings r
@@ -169,6 +170,7 @@ public interface TrackRepository extends CrudRepository<Track, Long> {
                    t.image_uri,
                    t.audio_uri,
                    t.audio_filesize,
+                   t.vsts_used,
                    t.date_uploaded,
                    (SELECT AVG(r.rating)
                     FROM track_ratings r

@@ -143,6 +143,7 @@ public class SeoController {
                 "musicStyle", track.musicStyle(),
                 "imageUri", track.imageUri() == null ? "" : track.imageUri()));
         trackData.put("audioFilesize", track.audioFilesize());
+        trackData.put("vstsUsed", track.vstsUsed());
         String ratingTrackData = toJson(trackData);
 
         return """
@@ -222,6 +223,7 @@ public class SeoController {
                         var track = JSON.parse(document.getElementById('track-rating-data').textContent);
                         document.getElementById('track-style-icon').replaceWith(
                             window.createTrackArt(track));
+                        window.addTrackVstInfo(document.querySelector('.track-file-meta'), track.vstsUsed);
                         document.getElementById('track-rating-action').appendChild(
                             window.createRateTrackButton(track));
                         document.querySelector('.track-card-actions').appendChild(

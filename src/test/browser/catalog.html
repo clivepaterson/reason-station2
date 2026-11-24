@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Catalog MP3 and context menu regression tests</title>
+    <link rel="stylesheet" href="../../../target/classes/static/css/styles.css">
+</head>
+<body>
+<pre id="results">Running...</pre>
+<div id="fixture"></div>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    var playing = new WeakMap();
+    HTMLMediaElement.prototype.play = function() {
+        playing.set(this, true);
+        this.dispatchEvent(new Event('play'));
+        return Promise.resolve();
+    };
+    HTMLMediaElement.prototype.pause = function() {
+        playing.set(this, false);
+        this.dispatchEvent(new Event('pause'));
+    };
+    HTMLMediaElement.prototype.load = function() {};
+    Object.defineProperty(HTMLMediaElement.prototype, 'paused', {
+        get: function() { return !playing.get(this); }
+    });
+</script>
+<script src="../../main/resources/static/js/style_icons.js"></script>
+<script src="../../main/resources/static/js/mp3_player.js"></script>
+<script src="../../main/resources/static/js/copy_link.js"></script>
+<script src="../../main/resources/static/js/track_card.js"></script>
+<script src="../../main/resources/static/js/pages/catalog.js"></script>
+<script src="../../main/resources/static/js/context_menu.js"></script>
+<script>
+    (async function() {
+        var results = document.getElementById('results');
+        var assertions = 0;
+        function assert(condition, message) {
+            if (!condition) { throw new Error(message); }
+            assertions++;
+        }
+        var nativeFetch = window.fetch;
+        try {
+            document.getElementById('fixture').innerHTML = await nativeFetch(
+                '../../main/resources/static/pages/catalog.html').then(function(response) {
+                    return response.text();
+                });
+            document.getElementById('tracks-catalog-page').hidden = false;
+            var items = [null, '', '   ', 's3://tracks/first.mp3', 's3://tracks/second.mp3']
+                .map(function(audioUri, index) {
+                    return {
+                        trackid: index + 1, trackName: 'Song <' + index + '>',
+                        artistAlias: 'Artist & name', filename: 'song.reason',
+                        musicStyle: 'Rock', filesize: 1024, averageRating: null,
+                        audioUri: audioUri,
+                        vstsUsed: index === 3 ? 'Serum 2 [Lead]' : null
+                    };
+                });
+            var patches = [
+                {patchid: 21, patchName: 'Patch <one>', artistAlias: 'Artist & name',
+                    filename: 'Bass <one>.cmb', ext: 'cmb'},
+                {patchid: 22, patchName: 'Patch two', artistAlias: 'Another artist',
+                    filename: 'Lead two.repatch', ext: 'repatch'}
+            ];
+            window.fetch = function(url) {
+                if (url.startsWith('/api/catalog/tracks?')) {
+                    return Promise.resolve({
+                        ok: true,
+                        json: function() { return Promise.resolve({
+                            items: items, page: 1, totalPages: 1, totalElements: items.length
+                        }); }
+                    });
+                }
+                if (url.startsWith('/api/catalog/patches?')) {
+                    return Promise.resolve({
+                        ok: true,
+                        json: function() { return Promise.resolve({
+                            items: patches, page: 1, totalPages: 1, totalElements: patches.length
+                        }); }
+                    });
+                }
+                if (/\/audio\/waveform$/.test(url)) {
+                    return Promise.resolve({ok: true, status: 200, json: function() {
+                        return Promise.resolve({version: 1, duration: 100, peaks: [0, 1]});
+                    }});
+                }
+                throw new Error('Unexpected request: ' + url);
+            };
+            window.loadCatalogPage('tracks', new URL('https://example.com/?page=tracks'));
+            for (var i = 0; i < 12; i++) { await Promise.resolve(); }
+            var table = document.getElementById('tracks-catalog-table');
+            var rows = table.querySelectorAll('tbody tr');
+            assert(rows.length === 5, 'Renders all catalog tracks');
+            assert(Array.from(table.querySelectorAll('th')).some(function(header) {
+                return header.textContent === 'VSTs';
+            }), 'Catalog has a VSTs column');
+            assert(rows[3].querySelector('.track-vst-info').getAttribute('aria-label') === 'VST Info'
+                && !rows[0].querySelector('.track-vst-info'),
+                'Catalog shows VST hover information only when notes exist');
+            rows[3].querySelector('.track-vst-info').dispatchEvent(new MouseEvent('mouseenter'));
+            var vstPopup = document.querySelector('.vst-info-popup');
+            assert(vstPopup.matches(':popover-open')
+                && vstPopup.querySelector('.vst-info-text').textContent === items[3].vstsUsed,
+                'Catalog VST icons open the styled notes popup outside the scrolling table');
+            document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+            assert(!vstPopup.matches(':popover-open'), 'Escape dismisses catalog VST information');
+            assert(Array.from(table.querySelectorAll('th')).some(function(header) {
+                return header.textContent === 'MP3';
+            }), 'Catalog has an MP3 column');
+            assert(Array.from(rows).every(function(row) {
+                return row.cells.length === table.querySelectorAll('th').length;
+            }), 'Rows align with column headers');
+            assert(!rows[0].querySelector('.catalog-audio-link')
+                && !rows[1].querySelector('.catalog-audio-link')
+                && !rows[2].querySelector('.catalog-audio-link'),
+                'Missing, empty and blank audio do not offer playback');
+            var links = table.querySelectorAll('.catalog-audio-link');
+            assert(links.length === 2 && links[0].textContent === '\u25b6',
+                'Uploaded MP3s show a play character');
+            assert(links[0].getAttribute('href') === '/api/tracks/4/audio'
+                && links[0].getAttribute('aria-label').includes('Song <3>'),
+                'Play link has the audio endpoint and an accessible track label');
+            links[0].click();
+            var player = document.querySelector('.mp3-player');
+            var audio = player.querySelector('audio');
+            assert(!audio.paused && audio.getAttribute('src') === '/api/tracks/4/audio',
+                'First click starts the player');
+            audio.currentTime = 25;
+            links[1].click();
+            assert(player.querySelectorAll('.mp3-player-playlist li').length === 2
+                && audio.getAttribute('src') === '/api/tracks/4/audio'
+                && audio.currentTime === 25 && !audio.paused,
+                'Further clicks queue tracks without interrupting playback');
+            function openMenu(row, x, y) {
+                var event = new MouseEvent('contextmenu', {
+                    bubbles: true, cancelable: true, clientX: x || 20, clientY: y || 20
+                });
+                row.dispatchEvent(event);
+                assert(event.defaultPrevented, 'Row suppresses the native context menu');
+                return document.querySelector('.catalog-context-menu');
+            }
+            var menu = openMenu(rows[3]);
+            var actions = menu.querySelectorAll('[role="menuitem"]');
+            assert(!menu.hidden && actions.length === 5
+                && Array.from(actions).map(function(action) { return action.textContent; }).join('|')
+                    === 'Download (song.reason)|Download (Song <3>.mp3)|Play mp3|Copy link|Copy embed html',
+                'Menu displays five actions with safe, literal filenames');
+            assert(actions[0].getAttribute('href') === '/api/tracks/4/download'
+                && actions[0].download === 'song.reason'
+                && actions[1].getAttribute('href') === '/api/tracks/4/audio'
+                && actions[1].download === 'Song <3>.mp3',
+                'Downloads use the selected track endpoints and filenames');
+            assert(document.activeElement === actions[0], 'Opening focuses the first action');
+            menu.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'ArrowUp', bubbles: true, cancelable: true
+            }));
+            assert(document.activeElement === actions[4], 'Arrow keys wrap between actions');
+            menu.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'Escape', bubbles: true, cancelable: true
+            }));
+            assert(menu.hidden && document.activeElement === rows[3],
+                'Escape dismisses the menu and restores row focus');
+            rows[4].dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'F10', shiftKey: true, bubbles: true, cancelable: true
+            }));
+            assert(!menu.hidden && menu.firstElementChild.getAttribute('href')
+                === '/api/tracks/5/download', 'Shift+F10 opens actions for the focused row');
+            menu.children[2].click();
+            assert(menu.hidden
+                && player.querySelectorAll('.mp3-player-playlist li').length === 3
+                && audio.getAttribute('src') === '/api/tracks/4/audio' && audio.currentTime === 25,
+                'Context playback queues the selected MP3 without interrupting playback');
+            for (var missing = 0; missing < 3; missing++) {
+                openMenu(rows[missing]);
+                assert(menu.children[1].disabled && menu.children[2].disabled
+                    && !menu.children[0].disabled && !menu.children[3].disabled,
+                    'Absent or blank MP3 disables only MP3 actions');
+            }
+            openMenu(rows[3], window.innerWidth - 1, window.innerHeight - 1);
+            var menuBounds = menu.getBoundingClientRect();
+            assert(menuBounds.right <= window.innerWidth && menuBounds.bottom <= window.innerHeight,
+                'Context menu stays inside the viewport');
+            menu.children[3].click();
+            var copyDialog = document.querySelector('.copy-link-dialog');
+            assert(menu.hidden && copyDialog.open
+                && copyDialog.querySelector('textarea').value === window.location.origin + '/tracks/4',
+                'Copy link reuses the sharing dialog for the selected track');
+            copyDialog.close();
+            openMenu(rows[4]);
+            menu.children[4].click();
+            assert(copyDialog.open && copyDialog.querySelector('textarea').value.includes('/embed.html?track=5')
+                && copyDialog.querySelector('textarea').value.includes('Song &lt;4&gt;'),
+                'Copy embed uses the selected track and escaped embed HTML');
+            copyDialog.close();
+            openMenu(rows[3]);
+            document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+            assert(menu.hidden, 'Outside pointer dismisses the menu');
+            openMenu(rows[3]);
+            window.dispatchEvent(new Event('resize'));
+            assert(menu.hidden, 'Resizing dismisses the menu');
+            openMenu(rows[3]);
+            window.loadCatalogPage('tracks', new URL('https://example.com/?page=tracks'));
+            assert(menu.hidden, 'Reloading the catalog dismisses stale row actions');
+            for (var tick = 0; tick < 12; tick++) { await Promise.resolve(); }
+            assert(document.querySelectorAll('.catalog-context-menu').length === 1,
+                'Catalog reloads reuse a single context menu');
+            document.getElementById('patches-page').hidden = false;
+            window.loadCatalogPage('patches', new URL('https://example.com/?page=patches'));
+            for (var patchTick = 0; patchTick < 12; patchTick++) { await Promise.resolve(); }
+            var patchTable = document.getElementById('patches-table');
+            var patchRows = patchTable.querySelectorAll('tbody tr');
+            assert(patchRows.length === 2, 'Renders catalog patches');
+            openMenu(patchRows[0], window.innerWidth - 1, window.innerHeight - 1);
+            actions = menu.querySelectorAll('[role="menuitem"]');
+            assert(actions.length === 2 && actions[0].textContent === 'Download (Bass <one>.cmb)'
+                && actions[1].textContent === 'Copy link'
+                && menu.getAttribute('aria-label') === 'Patch actions',
+                'Patch menu has exactly the download and copy actions with a literal filename');
+            assert(actions[0].getAttribute('href') === '/api/patches/21/download'
+                && actions[0].download === 'Bass <one>.cmb',
+                'Patch download targets the selected patch and filename');
+            assert(document.activeElement === actions[0],
+                'Patch menu initially focuses the download');
+            menuBounds = menu.getBoundingClientRect();
+            assert(menuBounds.right <= window.innerWidth && menuBounds.bottom <= window.innerHeight,
+                'Patch menu stays inside the viewport');
+            menu.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'ArrowUp', bubbles: true, cancelable: true
+            }));
+            assert(document.activeElement === actions[1], 'Patch menu supports keyboard navigation');
+            menu.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'Escape', bubbles: true, cancelable: true
+            }));
+            assert(menu.hidden && document.activeElement === patchRows[0],
+                'Patch menu Escape restores row focus');
+            patchRows[1].dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'F10', shiftKey: true, bubbles: true, cancelable: true
+            }));
+            assert(!menu.hidden && menu.children[0].getAttribute('href') === '/api/patches/22/download',
+                'Patch menu supports Shift+F10 and updates the selected patch');
+            menu.children[1].click();
+            assert(menu.hidden && copyDialog.open
+                && copyDialog.querySelector('textarea').value === window.location.origin + '/patches/22',
+                'Patch Copy link opens sharing for the selected patch');
+            copyDialog.close();
+            openMenu(patchRows[0]);
+            var clickedDownload;
+            menu.children[0].addEventListener('click', function(event) {
+                event.preventDefault();
+                clickedDownload = this.getAttribute('href');
+            });
+            menu.children[0].click();
+            assert(menu.hidden && clickedDownload === '/api/patches/21/download'
+                && document.activeElement === patchRows[0],
+                'Patch download activates the link and dismisses the menu');
+            openMenu(patchRows[0]);
+            document.body.dispatchEvent(new Event('pointerdown', {bubbles: true}));
+            assert(menu.hidden, 'Outside pointer dismisses the patch menu');
+            openMenu(patchRows[0]);
+            patches = [];
+            window.loadCatalogPage('patches', new URL('https://example.com/?page=patches'));
+            assert(menu.hidden, 'Patch reload dismisses stale row actions');
+            for (var emptyTick = 0; emptyTick < 12; emptyTick++) { await Promise.resolve(); }
+            var emptyEvent = new MouseEvent('contextmenu', {bubbles: true, cancelable: true});
+            patchTable.querySelector('tbody tr').dispatchEvent(emptyEvent);
+            assert(!emptyEvent.defaultPrevented && menu.hidden,
+                'Empty patch placeholder keeps the native context menu');
+            openMenu(document.querySelector('#tracks-catalog-table tbody tr'));
+            assert(menu.children.length === 5 && menu.getAttribute('aria-label') === 'Track actions'
+                && document.querySelectorAll('.catalog-context-menu').length === 1,
+                'Switching back to tracks restores all track actions in the same menu');
+            results.textContent = 'PASS: ' + assertions + ' assertions';
+        } catch (error) {
+            results.textContent = 'FAIL: ' + error.message + '\n' + error.stack;
+            console.error(error);
+        } finally {
+            window.fetch = nativeFetch;
+        }
+    }());
+</script>
+</body>
+</html>

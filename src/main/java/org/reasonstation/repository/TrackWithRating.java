@@ -18,5 +18,6 @@ public record TrackWithRating(
         String programVersion,
         String imageUri,
         String audioUri,
-        Long audioFilesize) {
+        Long audioFilesize,
+        String vstsUsed) {
 }

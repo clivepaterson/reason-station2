@@ -64,7 +64,7 @@ public class DiscoveryController {
                         track.downloadCount(),
                         track.averageTrackRating(),
                         track.dateUploaded(), track.audioLink(), track.programVersion(), track.imageUri(),
-                        track.audioUri(), track.audioFilesize(), imageUrl(track.imageUri())))
+                        track.audioUri(), track.audioFilesize(), imageUrl(track.imageUri()), track.vstsUsed()))
                 .toList();
     }
 
@@ -78,7 +78,7 @@ public class DiscoveryController {
                         track.trackid(), track.artistAlias(), track.trackName(), track.musicStyle(),
                         track.filename(), track.filesize(), track.downloadCount(), track.averageTrackRating(),
                         track.dateUploaded(), track.audioLink(), track.programVersion(), track.imageUri(),
-                        track.audioUri(), track.audioFilesize(), imageUrl(track.imageUri()))))
+                        track.audioUri(), track.audioFilesize(), imageUrl(track.imageUri()), track.vstsUsed())))
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
@@ -155,7 +155,7 @@ public class DiscoveryController {
                         track.downloadCount(),
                         track.averageTrackRating(),
                         track.dateUploaded(), track.audioLink(), track.programVersion(), track.imageUri(),
-                        track.audioUri(), track.audioFilesize(), imageUrl(track.imageUri())))
+                        track.audioUri(), track.audioFilesize(), imageUrl(track.imageUri()), track.vstsUsed()))
                 .toList();
         return ResponseEntity.ok(new TrackSearchPageResponse(
                 results, page, ARTIST_PAGE_SIZE, totalElements,
@@ -223,7 +223,7 @@ public class DiscoveryController {
                         track.downloadCount(),
                         track.averageTrackRating(),
                         track.dateUploaded(), track.audioLink(), track.programVersion(), track.imageUri(),
-                        track.audioUri(), track.audioFilesize(), imageUrl(track.imageUri())))
+                        track.audioUri(), track.audioFilesize(), imageUrl(track.imageUri()), track.vstsUsed()))
                 .toList();
 
         return ResponseEntity.ok(new TrackSearchPageResponse(
@@ -289,7 +289,8 @@ public class DiscoveryController {
             String imageUri,
             String audioUri,
             Long audioFilesize,
-            java.net.URI imageUrl) {
+            java.net.URI imageUrl,
+            String vstsUsed) {
     }
 
 }

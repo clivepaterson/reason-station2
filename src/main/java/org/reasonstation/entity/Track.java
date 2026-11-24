@@ -47,6 +47,9 @@ public class Track {
     @Column("program_version")
     private String programVersion;
 
+    @Column("vsts_used")
+    private String vstsUsed;
+
     @Column("date_uploaded")
     private Instant dateUploaded = Instant.now();
 
@@ -162,6 +165,14 @@ public class Track {
 
     public String getProgramVersion() {
         return programVersion;
+    }
+
+    public String getVstsUsed() {
+        return vstsUsed;
+    }
+
+    public void setVstsUsed(String vstsUsed) {
+        this.vstsUsed = vstsUsed;
     }
 
     public String getImageUri() {

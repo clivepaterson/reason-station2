@@ -68,7 +68,7 @@
                 trackid: id, trackName: 'Song <' + id + '>', artistAlias: 'Artist',
                 musicStyle: 'Rock', filename: 'song.reason', filesize: 1024,
                 downloadCount: 3, averageTrackRating: 8.5, programVersion: '13',
-                audioUri: 's3://tracks/audio', audioFilesize: 2048
+                audioUri: 's3://tracks/audio', audioFilesize: 2048, vstsUsed: 'Serum 2 [Lead]\r\n\r\nVital [FX]\nReverb\rDelay'
             };
         }
         function success(id) {
@@ -82,7 +82,43 @@
             var originalUrl = location.href;
             var input = document.getElementById('upload-title');
             var originalCard = window.createTrackCard(track(1));
+            var vstInfo = originalCard.querySelector('.track-vst-info');
+            assert(vstInfo.getAttribute('aria-label') === ' Info'
+                && vstInfo.querySelector('.vst-info-label').textContent === ' Info'
+                && vstInfo.querySelector('.vst-info-icon'),
+                'Track cards show a labeled accessible VST icon');
+            assert(vstInfo.previousElementSibling.className === 'track-file-meta'
+                && vstInfo.parentElement.className === 'track-file-row'
+                && !originalCard.querySelector('.track-card-heading .track-vst-info'),
+                'VST information sits to the right of the filename instead of the heading');
+            [null, '', '   '].forEach(function(notes) {
+                assert(window.createVstInfoIcon(notes) === null, 'No VST icon for missing information');
+            });
             document.body.appendChild(originalCard);
+            vstInfo.dispatchEvent(new MouseEvent('mouseenter'));
+            var vstPopup = document.querySelector('.vst-info-popup');
+            assert(vstPopup.matches(':popover-open') && !vstPopup.matches('dialog')
+                && vstPopup.querySelector('h2').textContent === 'VSTs Used'
+                && vstPopup.querySelector('.vst-info-text').textContent === track(1).vstsUsed.replace(/\r\n?/g, '\n')
+                && vstInfo.getAttribute('aria-describedby') === vstPopup.id,
+                'Hover opens styled VST information without a modal or native title tooltip');
+            var vstText = vstPopup.querySelector('.vst-info-text');
+            assert(getComputedStyle(vstText).whiteSpace === 'pre-wrap'
+                && vstText.textContent === track(1).vstsUsed.replace(/\r\n?/g, '\n') && !vstText.children.length,
+                'VST popup preserves carriage returns, newlines and blank lines as safe text');
+            vstInfo.dispatchEvent(new MouseEvent('mouseleave'));
+            vstPopup.dispatchEvent(new MouseEvent('mouseenter'));
+            await new Promise(function(resolve) { setTimeout(resolve, 200); });
+            assert(vstPopup.matches(':popover-open'), 'The popup stays open when moving onto its text');
+            vstPopup.dispatchEvent(new MouseEvent('mouseleave'));
+            await new Promise(function(resolve) { setTimeout(resolve, 200); });
+            assert(!vstPopup.matches(':popover-open'), 'The popup closes when leaving both it and its trigger');
+            vstInfo.focus();
+            assert(vstPopup.matches(':popover-open'), 'Keyboard focus also exposes VST notes');
+            document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+            assert(!vstPopup.matches(':popover-open') && !vstInfo.hasAttribute('aria-describedby'),
+                'Escape dismisses VST notes and clears their accessible association');
+            vstInfo.blur();
             originalCard.querySelector('.track-mp3-link').click();
             var player = document.querySelector('.mp3-player');
             var audio = player.querySelector('audio');
@@ -96,6 +132,12 @@
             success(1);
             await settle();
             assert(dialog.querySelector('h3').textContent === 'Song <1>', 'Shows track name as text');
+            dialog.querySelector('.track-vst-info').dispatchEvent(new MouseEvent('mouseenter'));
+            assert(vstPopup.matches(':popover-open') && vstPopup.closest('dialog') === dialog,
+                'VST hover information also works within modal track details');
+            document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+            assert(dialog.open && !vstPopup.matches(':popover-open'),
+                'Dismissing VST notes leaves track details open');
             assert(dialog.textContent.includes('song.reason (Reason 13)')
                 && dialog.textContent.includes('Downloads: 3'), 'Shows complete track metadata');
             assert(dialog.querySelector('.download-track-link').getAttribute('href') === '/api/tracks/1/download',
