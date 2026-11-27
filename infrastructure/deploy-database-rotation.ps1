@@ -64,10 +64,13 @@ $clusterName = Get-RotationStackOutput "$StackPrefix-ecs-service" "ClusterName"
 $serviceArn = Get-RotationStackOutput "$StackPrefix-ecs-service" "ServiceArn"
 $alertTopicArn = Get-RotationStackOutput "$StackPrefix-monitoring" "AlertTopicArn"
 
+& (Join-Path $PSScriptRoot '..\lambda\database-rotation\build-and-deploy.ps1') -BuildOnly
+$builtTemplate = Join-Path $PSScriptRoot '..\lambda\database-rotation\target\database-rotation.yaml'
+
 Invoke-RotationAws @(
     "cloudformation", "deploy",
     "--stack-name", "$StackPrefix-database-rotation",
-    "--template-file", (Join-Path $PSScriptRoot "database-rotation.yaml"),
+    "--template-file", $builtTemplate,
     "--region", $Region,
     "--capabilities", "CAPABILITY_IAM",
     "--parameter-overrides",

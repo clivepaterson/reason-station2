@@ -72,6 +72,44 @@ CloudFormation, including when updating an existing Spot-based stack. Spot
 remains available only through an explicit `-CapacityProvider FARGATE_SPOT`
 override.
 
+## Email forwarder deployment
+
+With Docker Desktop running in Linux containers mode and AWS CLI credentials
+configured, build and deploy the email forwarder from the repository root:
+
+```powershell
+.\lambda\email-forwarder\build-and-deploy.ps1
+```
+
+If Windows blocks local scripts, allow execution for this command only:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\lambda\email-forwarder\build-and-deploy.ps1
+```
+
+The script runs the Rust tests and builds a locked, optimized Linux x86-64 Lambda
+zip using the Cargo Lambda Docker image; host Rust tooling is not required.
+It updates the existing `reasonstation2-email-forwarder` CloudFormation stack in
+`ap-southeast-1`, requires AWS account `898858623030`, and preserves existing
+stack parameters and tags. The change set must modify only the Lambda code;
+infrastructure changes are rejected without execution. It waits for deployment
+completion and confirms that the deployed code matches the built package.
+
+```powershell
+.\lambda\email-forwarder\build-and-deploy.ps1 -BuildOnly
+.\lambda\email-forwarder\build-and-deploy.ps1 -WhatIf
+.\lambda\email-forwarder\build-and-deploy.ps1 -Profile production
+```
+
+`-BuildOnly` needs no AWS credentials. `-WhatIf` still builds locally and reads
+the AWS account and stack, but does not upload artifacts or create a change set.
+`-Confirm` prompts before any AWS changes. `-Region`, `-StackName`,
+`-ExpectedAccountId`, `-ArtifactBucket`, and `-BuildImage` can override the
+deployment defaults. The target stack must already exist and match
+`lambda\email-forwarder\template.yaml`; this script does not provision new stacks.
+Build packages and generated deployment templates remain under the ignored
+`lambda\email-forwarder\target` directory.
+
 ## Database connection and read-load controls
 
 The production profile keeps at least one idle connection per application task,
@@ -466,6 +504,30 @@ after those prerequisites have been deployed:
 ```powershell
 .\infrastructure\deploy-database-rotation.ps1 -Region ap-southeast-1
 ```
+
+The Python 3.13 worker source is `lambda\database-rotation\index.py` (handler
+`index.handler`), matching the deployed
+`reasonstation-database-rotation-RotationWorker-IxZOVZwIldYe` function.
+To build and deploy only worker code to the existing stack:
+
+```powershell
+.\lambda\database-rotation\build-and-deploy.ps1
+```
+
+This requires Docker Desktop running and authenticated AWS CLI credentials.
+It runs offline worker tests in the Python 3.13 Lambda image, embeds the source
+into `lambda\database-rotation\target\database-rotation.yaml`, and deploys through
+CloudFormation without an artifact bucket. The Lambda runtime supplies boto3 and
+botocore; no additional dependencies are required. `-BuildOnly` builds without AWS
+access; `-WhatIf` builds and resolves the target but does not create or execute a
+change set. Use `-Profile`, `-Region`, `-StackName`, or `-ExpectedAccountId` to
+override the defaults. Deployment refuses account mismatches and any change set
+that changes more than the existing worker's code, preserving infrastructure and
+stack parameters. It never invokes the worker or rotates credentials.
+
+The infrastructure deployment script also builds from this source and now
+requires Docker. Do not deploy `infrastructure\database-rotation.yaml` directly:
+it contains a source placeholder that the build replaces.
 
 Use `-StackPrefix` if different from `reasonstation`. The script refuses to enable
 automation unless the ECS stack exposes the same database secret ARN as the

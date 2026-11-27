@@ -1,11 +1,10 @@
-"""Offline tests of the actual inline Lambda; no boto3 or YAML dependency required."""
+"""Offline tests of the Lambda source; no boto3 or YAML dependency required."""
 
 import copy
 import json
 import os
 from pathlib import Path
 import sys
-import textwrap
 import types
 import unittest
 from unittest.mock import Mock, patch
@@ -13,6 +12,8 @@ from unittest.mock import Mock, patch
 
 TEMPLATE_PATH = Path(__file__).resolve().parents[1] / "database-rotation.yaml"
 TEMPLATE = TEMPLATE_PATH.read_text(encoding="utf-8")
+WORKER_PATH = TEMPLATE_PATH.parents[1] / "lambda" / "database-rotation" / "index.py"
+SOURCE = WORKER_PATH.read_text(encoding="utf-8")
 SECRET_ARN = "arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:test-AbCdEf"
 SERVICE_ARN = "arn:aws:ecs:ap-southeast-1:123456789012:service/test/service"
 NOW = 1800000000
@@ -84,10 +85,6 @@ class FakeTable:
 
 
 def load_worker(table, ecs, secrets):
-    # Extract the deployment source, rather than maintaining a second handler.
-    marker = "        ZipFile: |\n"
-    block = TEMPLATE.split(marker, 1)[1].split("\n  WorkerEventSource:", 1)[0]
-    source = textwrap.dedent(block)
     boto3 = types.ModuleType("boto3")
     boto3.client = Mock(side_effect=lambda service, **_: {"ecs": ecs, "secretsmanager": secrets}[service])
     boto3.resource = Mock(return_value=types.SimpleNamespace(Table=lambda _: table))
@@ -110,7 +107,7 @@ def load_worker(table, ecs, secrets):
     }
     worker = types.ModuleType("rotation_worker")
     with patch.dict(sys.modules, modules), patch.dict(os.environ, env):
-        exec(compile(source, str(TEMPLATE_PATH) + ":ZipFile", "exec"), worker.__dict__)
+        exec(compile(SOURCE, str(WORKER_PATH), "exec"), worker.__dict__)
     return worker, env
 
 
@@ -372,10 +369,14 @@ class RotationTemplateTests(unittest.TestCase):
             "Timeout: 60",
             "BatchSize: 1",
             "AttributeName: expiresAt",
-            "ConsistentRead=True",
         ):
             self.assertIn(expected, TEMPLATE)
+        self.assertIn("ConsistentRead=True", SOURCE)
         self.assertEqual(TEMPLATE.count("AlarmActions: [!Ref AlertTopicArn]"), 3)
+
+    def test_template_has_one_source_placeholder(self):
+        self.assertEqual(TEMPLATE.count("ZipFile: __ROTATION_WORKER_SOURCE__"), 1)
+        self.assertIn("Handler: index.handler", TEMPLATE)
 
 
 if __name__ == "__main__":
