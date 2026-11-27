@@ -77,7 +77,7 @@ Parameters:
     Description: On-demand Fargate avoids Spot interruptions; Fargate Spot remains an explicit cost-saving option.
   BakeTimeInMinutes:
     Type: Number
-    Default: 1
+    Default: 2
     MinValue: 0
     MaxValue: 60
     Description: Time both revisions remain running after the production traffic switch.

@@ -56,7 +56,8 @@ before the bucket exists, while liveness confirms the API is running.
 `infrastructure\deploy-blue-green.ps1` defaults to one on-demand `FARGATE` task
 with 0.25 vCPU and 1 GiB RAM, using ARM64.
 This avoids Spot capacity reclamation, but one task is still not highly available.
-Blue/green deployments temporarily run both revisions.
+Blue/green deployments temporarily run both revisions, with a default two-minute
+bake time after production traffic switches to the new revision.
 
 Production and local Docker Compose builds use the JVM-based Java 25 `Dockerfile`.
 

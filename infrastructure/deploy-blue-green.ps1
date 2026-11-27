@@ -7,7 +7,7 @@ param(
     [ValidateRange(1, 10)]
     [int]$DesiredCount = 1,
     [ValidateRange(0, 60)]
-    [int]$BakeTimeInMinutes = 1,
+    [int]$BakeTimeInMinutes = 2,
     [string]$ImageTag,
     [string]$BucketName,
     [ValidatePattern("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")]
