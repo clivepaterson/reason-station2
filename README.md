@@ -14,9 +14,18 @@ With Docker Desktop running in Linux containers mode, run from the repository ro
 docker compose up --build -d
 ```
 
-Compose builds the Java 25 API using the existing multi-stage Dockerfile and starts
+Compose builds the Java 27 API using the existing multi-stage Dockerfile and starts
 PostgreSQL and SeaweedFS. No host Java or Maven installation is required.
 The API waits for its dependencies to become healthy before starting.
+
+The Docker build uses Maven 3.10.2 with Temurin JDK 27.0.1.1+4; the runtime uses
+the matching Temurin JRE 27.0.1.1+4. Both base images are pinned by digest.
+Use an x64 Docker builder: the Maven image does not provide ARM64.
+The build stage runs on the builder's native platform and produces a portable
+JAR for either the local x64 or production ARM64 runtime image.
+For host builds, set `JAVA_HOME` to a JDK 27.0.1.1 installation and add its `bin`
+directory to `PATH`. Confirm `mvn -version` reports Java 27 before building.
+The IntelliJ project SDK is `openjdk-27`, with Java 27 preview features disabled.
 
 | Service | Local address |
 |---------|---------------|
@@ -59,7 +68,21 @@ This avoids Spot capacity reclamation, but one task is still not highly availabl
 Blue/green deployments temporarily run both revisions, with a default two-minute
 bake time after production traffic switches to the new revision.
 
-Production and local Docker Compose builds use the JVM-based Java 25 `Dockerfile`.
+The deployment displays overall and current-step progress on one console line,
+using green `=` and `.` bars without changing the background color. It includes
+the step name and elapsed time, and prints each step's duration when it finishes. Progress is
+weighted by the moving average of the last five successful executions of each
+step; the current step shows an estimated percentage (prefixed with `~`), capped
+at 95% until it finishes. Steps without history show `--%` and elapsed time;
+their overall progress advances on completion. Redirected output logs one status
+line per step instead of animating. Failed or interrupted steps
+are excluded. Timings are saved after each successful step in the Git-ignored
+`infrastructure\deploy-blue-green.timings.local.json` file. Use
+`-TimingHistoryPath <path>` for separate histories (for example, per environment),
+or delete the timing file to reset the averages. Percentages are estimates, not
+AWS-reported completion.
+
+Production and local Docker Compose builds use the JVM-based Java 27 `Dockerfile`.
 
 Deploy using the existing prerequisite AWS configuration and credentials:
 

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM maven:3.9.12-eclipse-temurin-25@sha256:4f82a03a7d6679281952d628131299b1be88d7030a49c6a2b7d2ba2642e44e3e AS build
+FROM --platform=$BUILDPLATFORM maven:3.10.2-eclipse-temurin-27@sha256:27c36fb228e89fe27f40eec007c1031592ec584bc7fb4f13b8d4b74b5651eb20 AS build
 WORKDIR /workspace
 
 COPY pom.xml .
@@ -8,7 +8,7 @@ RUN mvn -B -ntp dependency:go-offline
 COPY src src
 RUN mvn -B -ntp package
 
-FROM eclipse-temurin:25-jre-alpine@sha256:e1898fd6a11fc965a994d8ace186fd3585aeb636cf8f05f47a723fcfee0b0918
+FROM eclipse-temurin:27.0.1.1_4-jre-alpine@sha256:51f686a5322c0b762dff27e8e94b4b6582d7e71321d3a23b1f3c53b4078aabc5
 
 RUN apk add --no-cache ffmpeg \
     && addgroup -S -g 10001 reasonstation \
